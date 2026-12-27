@@ -4,7 +4,7 @@
 
 本项目是 **小米平板 5 Pro 12.4（代号 `dagu`，SM8250 / 骁龙 870，国行 Wi-Fi）** 的 LineageOS 24（Android 17 基线）非官方移植。
 
-已适配：**扬声器、麦克风、相机视频录制（带声音）、手写笔、键盘翻盖自动停用输入**。
+已适配：**扬声器、麦克风、相机视频录制（带声音）、手写笔、键盘翻盖自动停用输入、键盘 Caps Lock 指示灯、Recovery 显示**。
 
 ---
 
@@ -34,6 +34,7 @@
 | 手写笔 | ✅ | `himax-stylus` |
 | 键盘翻到背面停止输入 | ✅ | Hall 开关 `SW_TABLET_MODE` → 框架层禁用键盘盖虚拟设备 |
 | Recovery（LineageOS recovery） | ✅ | 修复白屏：启用 QTI DRM 后端（`MinuiBackendDrmQti`），双 DSI 2-LM 面板正常显示 |
+| 键盘 Caps Lock 指示灯 | ✅ | 内核 nanosic 驱动把 HID LED 输出报告翻译为 MCU 命令（`0x26`）经 I2C 下发，按 Caps Lock 灯同步亮/灭 |
 | citsensorservice SSC 通信 | ⚠️ 未解决（非阻塞） | 传感器功能本身正常 |
 | DMIC 采集 | ⚠️ 已知问题 | 当前所有采集均走模拟麦，不受影响 |
 

@@ -149,9 +149,9 @@ I InputManager: Tablet mode: disabling keyboard cover device Xiaomi Touch (id=2)
 
 | 仓库 | 分支 | 提交 | 说明 |
 |---|---|---|---|
-| `kernel/xiaomi/sm8250` | `dagu-24.0` | `a2eb8173b`、`ff3a594f1`、`9a6779276`、`863aca477` | 电源/触觉/debugfs；DSI 面板；音频（soc-dapm、cs35l41、wcd938x、audio-overlay）；hall pinctrl |
+| `kernel/xiaomi/sm8250` | `dagu-24.0` | `a2eb8173b`、`ff3a594f1`、`9a6779276`、`863aca477`、`318d09615` | 电源/触觉/debugfs；DSI 面板；音频（soc-dapm、cs35l41、wcd938x、audio-overlay）；hall pinctrl；键盘 Caps Lock LED 命令 |
 | `frameworks/base` | `dagu-24.0` | `ac6dbeeec` | tablet mode 禁用/恢复键盘盖设备 |
-| `device/xiaomi/sm8250-common` | `dagu-24.0` | `8a03ecd` | blob 提取脚本与清单调整 |
+| `device/xiaomi/sm8250-common` | `dagu-24.0` | `8a03ecd`、`1a221c3` | blob 提取脚本与清单调整；recovery QTI DRM 后端 |
 | `packages/apps/Recorder` | `dagu-24.0` | `65ce5a4` | 默认 48 kHz 单声道录音 |
 | `device/xiaomi/dagu` | `lineage-24.0`（新建） | `392eaa6`、`b85a164` | 设备树（98 个文件，5.7 MB）；音频 XML 修复（含相机立体声采集路径） |
 
@@ -292,6 +292,26 @@ $(call soong_config_set_bool, recovery, target_recovery_uses_qti_drm, true)
 - 注意 `graphics_drm_qti.cpp` 里的 `Atomic Commit failed ...` 提示判断写反了（`drmModeAtomicCommit` 返回 0 才成功），实际提交是成功的。
 
 **线刷包**：`vendor_boot.img` 更新为启用 QTI 后端的版本（sha256 `c339d3e3…`）。
+
+## 12. 键盘 Caps Lock 指示灯修复
+
+**现象**：小米平板 5 Pro 12.4 的磁吸键盘带 Caps Lock 指示灯，但无论大小写如何切换，灯都不亮。
+
+**定位**：
+- 键盘盖是 Nanosic 方案（I2C `0x4c`，`compatible = "nanosic,803"`）；内核 `drivers/input/keyboard/nanosic_driver/` 注册了 4 个虚拟 HID 设备（`Xiaomi Keyboard / Mouse / Touch / Consumer`，VID `15D9`），键盘 HID 报告描述符里包含 LED Output 报告（Report ID `0x05`，bit1 = CapsLock）；
+- Android 侧链路完整：`KeyboardInputMapper::updateLedState()` → `setLedState(ALED_CAPS_LOCK)` → 写 `EV_LED` 到 `/dev/input/event3` → 内核 `hidinput_input_event` → `hidinput_led_worker` → `hid_hw_output_report`；
+- 但 `nano_input.c` 的 HID `output_report` 回调 **`Nanosic_input_set_report` 是空桩**：只打印 `"would not write i2c cmd"` 就返回 `-EINVAL`（真正的 `Nanosic_i2c_write` 被注释掉了）→ LED 报告全部被丢弃。
+
+**修复**（`android_kernel_xiaomi_sm8250` 提交 `318d09615`）：在 `Nanosic_input_set_report` 中把 HID LED 报告翻译成 MCU feature 命令帧，经 I2C 发送：
+
+```
+32 00 4E 31 80 38 26 01 <01=亮|00=灭> <checksum（4E+31+80+38+26+01+val）>
+```
+（与驱动已有的 `read_keypad_status` 等命令同格式；帧补零到 66 字节）
+
+**验证**（`dagu-24.0` 新内核 `#58`）：
+- 触发 EV_LED 后 dmesg 出现 `nanodev: set keyboard caps LED -> [[[32004E3180382601015F...]]]`，MCU 回执 `...802601013300...`（开关对应 `26 01 01` / `26 01 00`）；
+- 实机按 Caps Lock：大小写切换与指示灯亮/灭同步 ✅。
 
 ---
 

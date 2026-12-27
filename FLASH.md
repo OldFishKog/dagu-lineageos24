@@ -154,6 +154,7 @@ fastboot reboot
 | `FAILED (remote: 'Device is locked')` | bootloader 未解锁，需先解锁 |
 | 刷完卡在开机动画 / 进不去系统 | 回 bootloader → `bash flash_all.sh --wipe`；仍不行就确认刷的是 dagu 的包 |
 | Recovery 白屏 | 已修复（QTI DRM 后端）；请确认刷的是本包（2026-12-27 更新）里的 `vendor_boot.img`——旧包里的 recovery 为通用 DRM 后端，在双 DSI 面板上会白屏 |
+| 键盘 Caps Lock 指示灯不亮 | 已修复（内核 nanosic 驱动下发 LED 命令）；请确认刷的是本包（2026-12-27 更新）里的 `boot.img`——旧内核的 `Nanosic_input_set_report` 是空桩，会丢弃 LED 报告 |
 | 刷 `dtbo` / `boot` 报错 | 确认 `dtbo.img`/`boot.img` 完整（可用 `SHA256SUMS` 校验） |
 | 想回到原系统 | 刷回 MIUI 官方 fastboot 包（MIUI 官网下载），或刷之前备份的 boot/vendor 等镜像 |
 
@@ -171,6 +172,7 @@ certutil -hashfile images\boot.img SHA256   # Windows 可逐个比对
 - 音频：扬声器（cs35l41 DSP 路由）、麦克风（模拟麦 `main-mic` + `TX_CDC_DMA_TX_4`/AIF2）、相机视频录制立体声采集修复
 - 键盘翻到背面自动停用输入（Hall `SW_TABLET_MODE` + `InputManagerService`）
 - 手写笔（`himax-stylus`）
+- **键盘 Caps Lock 指示灯**：修复内核 nanosic 驱动丢弃 HID LED 输出报告的问题，把 CapsLock 状态翻译成 MCU 命令（`32 00 4E 31 80 38 26 01 01/00`）经 I2C 下发；按 Caps Lock 键指示灯同步亮/灭（新内核在本包 `boot.img` 中）
 - 电源/充电驱动修复、触觉打印修复、DSI 面板默认配置、debugfs 配置
 - **Recovery 显示修复**：`vendor_boot.img` 中的 LineageOS recovery 已启用 **QTI DRM 后端**（`MinuiBackendDrmQti`），修复了双 DSI 面板（2 个 LM）下 recovery 白屏的问题；现在 recovery 菜单可正常显示，可用于 sideload 刷 GApps / 恢复出厂 / 重启等
 - 首次开机后可到「设置 → XiaomiParts」给游戏 App 设置 Gaming 热配置（`/sys/class/thermal/thermal_message/sconfig=9`）
