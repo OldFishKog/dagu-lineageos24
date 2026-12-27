@@ -1,0 +1,85 @@
+From 318d096155e6f7c78cd4eef3a21e4e232ea7a244 Mon Sep 17 00:00:00 2001
+From: OldFish <oldfishkog@qq.com>
+Date: Sun, 27 Dec 2026 16:22:36 +0800
+Subject: [PATCH] dagu: drive keyboard CapsLock LED via nanosic MCU feature
+ command
+
+The Xiaomi keyboard cover's CapsLock LED never lit because the nanosic
+HID driver's output_report stub in nano_input.c just logged "would not
+write i2c cmd" and returned -EINVAL, dropping every HID LED output report
+that Android sends on CapsLock toggles (KeyboardInputMapper -> EV_LED ->
+hid-input led_work -> hid_hw_output_report).
+
+Implement Nanosic_input_set_report to translate the HID keyboard LED
+report (report ID 0x05, bit1 = CapsLock) into the MCU feature command
+frame
+
+    32 00 4E 31 80 38 26 01 <01=on|00=off> <checksum>
+
+and send it to the keyboard MCU over I2C via Nanosic_i2c_write().
+
+Verified on dagu: pressing CapsLock toggles the LED, and the MCU
+acknowledges the frame (26 01 01 / 26 01 00) in dmesg.
+---
+ .../keyboard/nanosic_driver/nano_input.c      | 38 +++++++++++++------
+ 1 file changed, 26 insertions(+), 12 deletions(-)
+
+diff --git a/drivers/input/keyboard/nanosic_driver/nano_input.c b/drivers/input/keyboard/nanosic_driver/nano_input.c
+index dd89766d5..2795a9891 100644
+--- a/drivers/input/keyboard/nanosic_driver/nano_input.c
++++ b/drivers/input/keyboard/nanosic_driver/nano_input.c
+@@ -199,25 +199,39 @@ static int Nanosic_input_raw_request(struct hid_device *hdev,
+ static int Nanosic_input_set_report(struct hid_device *hid, __u8 *buf,
+ 				    size_t size)
+ {
+-	if (IS_ERR(hid)) {
+-		dbgprint(ERROR_LEVEL, "Invaild argment\n");
++	struct nano_i2c_client *i2c_client = gI2c_client;
++	char cmd[I2C_DATA_LENGTH_WRITE] = {
++		0x32, 0x00, 0x4E, 0x31, 0x80, 0x38, 0x26, 0x01, 0x00, 0x00
++	};
++	unsigned char led;
++	int i;
++
++	if (IS_ERR_OR_NULL(hid) || !buf || size < 2) {
++		dbgprint(ERROR_LEVEL, "Invalid argument\n");
+ 		return -EINVAL;
+ 	}
+ 
+-	if (size <= 0) {
+-		dbgprint(ERROR_LEVEL, "Invaild argment\n");
++	/*
++	 * HID keyboard LED output report: report ID 0x05 followed by the LED
++	 * byte (bit0 NumLock, bit1 CapsLock, bit2 ScrollLock, bit3 Compose,
++	 * bit4 Kana). Translate CapsLock into the MCU feature command
++	 *   32 00 4E 31 80 38 26 01 <01=on|00=off> <checksum>
++	 * so the CapsLock LED on the keyboard lights up.
++	 */
++	if (buf[0] != 0x05)
+ 		return -EINVAL;
+-	}
+ 
+-	if (IS_ERR(buf)) {
+-		dbgprint(ERROR_LEVEL, "Invaild argment\n");
+-		return -EINVAL;
+-	}
++	led = (buf[1] & 0x02) ? 0x01 : 0x00;
++	cmd[8] = (char)led;
++	for (i = 2; i < 9; i++)
++		cmd[9] += cmd[i];
++
++	rawdata_show("set keyboard caps LED", cmd, sizeof(cmd));
+ 
+-	rawdata_show("would not write i2c cmd", buf, size);
+-	return -EINVAL;
++	if (IS_ERR_OR_NULL(i2c_client))
++		return -ENODEV;
+ 
+-	/*return Nanosic_i2c_write(gI2c_client,buf , size);*/
++	return Nanosic_i2c_write(i2c_client, cmd, sizeof(cmd));
+ }
+ 
+ /** ************************************************************************/ /**
+-- 
+2.56.1
+
