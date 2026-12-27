@@ -1,0 +1,39 @@
+From 863aca47708e7622cd21eebe82d947d77e8a3d19 Mon Sep 17 00:00:00 2001
+From: OldFish <oldfishkog@qq.com>
+Date: Sun, 27 Dec 2026 11:19:42 +0800
+Subject: [PATCH 4/4] dagu: configure keyboard cover hall sensor pinctrl
+
+Add gpio110 (hall_n) and gpio121 (hall_s) to xiaomi_keyboard_default with pull-up so the keyboard cover hall switches (SW_LID/SW_TABLET_MODE) work.
+---
+ arch/arm64/boot/dts/vendor/qcom/dagu-pinctrl.dtsi | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/vendor/qcom/dagu-pinctrl.dtsi b/arch/arm64/boot/dts/vendor/qcom/dagu-pinctrl.dtsi
+index 6c4488015..2e86f8c7a 100644
+--- a/arch/arm64/boot/dts/vendor/qcom/dagu-pinctrl.dtsi
++++ b/arch/arm64/boot/dts/vendor/qcom/dagu-pinctrl.dtsi
+@@ -540,7 +540,7 @@
+ 		};
+ 		xiaomi_keyboard_default:xiaomi_keyboard_default {
+ 			mux {
+-				pins = "gpio46", "gpio141","gpio127";
++				pins = "gpio46", "gpio141","gpio127","gpio110","gpio121";
+ 				function = "gpio";
+ 			};
+ 			config {
+@@ -548,6 +548,12 @@
+ 				drive-strength = <2>;
+ 				bias-disable;
+ 			};
++			config_hall {
++				/* hall_n(110) / hall_s(121) 霍尔传感器：输入 + 上拉 */
++				pins = "gpio110","gpio121";
++				drive-strength = <2>;
++				bias-pull-up;
++			};
+ 		};
+ 
+ 	};
+-- 
+2.56.1
+

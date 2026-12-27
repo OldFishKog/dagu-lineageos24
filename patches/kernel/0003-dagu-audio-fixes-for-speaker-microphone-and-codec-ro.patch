@@ -1,0 +1,182 @@
+From 9a6779276accad8a14f15523a8a41e8b0a00a901 Mon Sep 17 00:00:00 2001
+From: OldFish <oldfishkog@qq.com>
+Date: Sun, 27 Dec 2026 11:19:41 +0800
+Subject: [PATCH 3/4] dagu: audio fixes for speaker, microphone and codec
+ routing
+
+soc-dapm: treat SND_SOC_DAPM_MIC widgets as source endpoints so the tablet's mic widgets can power up; dagu-audio-overlay: route TX DMIC0/1 via MIC BIAS3 and add VA_MCLK dependency; cs35l41: force DAC/ASP sources to DSP so playback reaches the speaker amps; wcd938x: DMIC/ADC SWR clock and datapath tweaks.
+---
+ .../dts/vendor/qcom/dagu-audio-overlay.dtsi   |  6 +++
+ sound/soc/soc-dapm.c                          |  3 ++
+ .../audio/asoc/codecs/cs35l41_k81/cs35l41.c   |  5 ++
+ techpack/audio/asoc/codecs/wcd938x/wcd938x.c  | 47 +++++++++++++++----
+ 4 files changed, 53 insertions(+), 8 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/vendor/qcom/dagu-audio-overlay.dtsi b/arch/arm64/boot/dts/vendor/qcom/dagu-audio-overlay.dtsi
+index 8aacd6368..a73952e6b 100755
+--- a/arch/arm64/boot/dts/vendor/qcom/dagu-audio-overlay.dtsi
++++ b/arch/arm64/boot/dts/vendor/qcom/dagu-audio-overlay.dtsi
+@@ -24,6 +24,12 @@
+ 		"MIC BIAS4", "Analog Mic4",
+ 		"AMIC5", "MIC BIAS3",
+ 		"MIC BIAS3", "Analog Mic5",
++		"TX DMIC0", "MIC BIAS3",
++		"MIC BIAS3", "Digital Mic0",
++		"TX DMIC1", "MIC BIAS3",
++		"MIC BIAS3", "Digital Mic1",
++		"TX DMIC0", "VA_MCLK",
++		"TX DMIC1", "VA_MCLK",
+ 		"IN1_HPHL", "HPHL_OUT",
+ 		"IN2_HPHR", "HPHR_OUT",
+ 		"IN3_AUX", "AUX_OUT",
+diff --git a/sound/soc/soc-dapm.c b/sound/soc/soc-dapm.c
+index b44fc2201..3c5828223 100644
+--- a/sound/soc/soc-dapm.c
++++ b/sound/soc/soc-dapm.c
+@@ -2665,6 +2665,9 @@ static void dapm_update_widget_flags(struct snd_soc_dapm_widget *w)
+ 				ep |= SND_SOC_DAPM_DIR_TO_EP(dir);
+ 		}
+ 		break;
++	case snd_soc_dapm_mic:
++		ep = SND_SOC_DAPM_EP_SOURCE;
++		break;
+ 	default:
+ 		return;
+ 	}
+diff --git a/techpack/audio/asoc/codecs/cs35l41_k81/cs35l41.c b/techpack/audio/asoc/codecs/cs35l41_k81/cs35l41.c
+index 8266a6527..a496f63b3 100644
+--- a/techpack/audio/asoc/codecs/cs35l41_k81/cs35l41.c
++++ b/techpack/audio/asoc/codecs/cs35l41_k81/cs35l41.c
+@@ -2684,6 +2684,11 @@ static int cs35l41_component_probe(struct snd_soc_component *component)
+ 	component->regmap = cs35l41->regmap;
+ 
+ 	cs35l41_set_pdata(cs35l41);
++	/* Force PCM Source = DSP so playback goes through the DSP to the amp */
++	regmap_write(cs35l41->regmap, CS35L41_DAC_PCM1_SRC, 0x32);
++	/* Force ASP TX1/TX2 Source = DSPTX1 so the amp gets DSP output */
++	regmap_write(cs35l41->regmap, CS35L41_ASP_TX1_SRC, 0x32);
++	regmap_write(cs35l41->regmap, CS35L41_ASP_TX2_SRC, 0x32);
+ 	ret = regmap_read(cs35l41->regmap, CS35L41_DEVID_OTP, &devid_otp);
+ 	if (ret < 0) {
+ 		dev_err(cs35l41->dev, "Read DEVID OTP failed\n");
+diff --git a/techpack/audio/asoc/codecs/wcd938x/wcd938x.c b/techpack/audio/asoc/codecs/wcd938x/wcd938x.c
+index 137e18951..c188365a5 100644
+--- a/techpack/audio/asoc/codecs/wcd938x/wcd938x.c
++++ b/techpack/audio/asoc/codecs/wcd938x/wcd938x.c
+@@ -183,6 +183,9 @@ static int wcd938x_get_clk_rate(int mode)
+ 	return rate;
+ }
+ 
++static int wcd938x_tx_connect_port(struct snd_soc_component *component,
++					u8 slv_port_type, int clk_rate,
++					u8 enable);
+ static int wcd938x_set_swr_clk_rate(struct snd_soc_component *component,
+ 					int rate, int bank)
+ {
+@@ -244,7 +247,26 @@ static int wcd938x_init_reg(struct snd_soc_component *component)
+ 	snd_soc_component_update_bits(component, WCD938X_HPH_REFBUFF_UHQA_CTL,
+ 				      0xC0, 0x80);
+ 	snd_soc_component_update_bits(component, WCD938X_DIGITAL_CDC_DMIC_CTL,
+-				      0x02, 0x02);
++				      0x06, 0x06);
++	/* Force DMIC clock to DIV_4 (2.4MHz -> 48kHz) */
++	snd_soc_component_update_bits(component,
++				WCD938X_DIGITAL_CDC_DMIC_RATE_1_2, 0x0F, 0x02);
++	snd_soc_component_update_bits(component,
++				WCD938X_DIGITAL_CDC_DMIC_RATE_3_4, 0x0F, 0x02);
++	/* Enable DMIC1/2 clocks */
++	snd_soc_component_update_bits(component,
++				WCD938X_DIGITAL_CDC_DMIC1_CTL, 0x08, 0x08);
++	snd_soc_component_update_bits(component,
++				WCD938X_DIGITAL_CDC_DMIC2_CTL, 0x08, 0x08);
++	/* Open TX SLIMBUS datapath so DMIC data reaches tx-macro */
++	{
++		struct wcd938x_priv *wcd938x =
++			snd_soc_component_get_drvdata(component);
++		if (wcd938x && wcd938x->tx_swr_dev)
++			swr_slvdev_datapath_control(wcd938x->tx_swr_dev,
++						wcd938x->tx_swr_dev->dev_num,
++						true);
++	}
+ 	snd_soc_component_update_bits(component,
+ 				WCD938X_TX_COM_NEW_INT_TXFE_ICTRL_STG2CASC_ULP,
+ 				0xFF, 0x14);
+@@ -1380,16 +1402,19 @@ static int wcd938x_codec_enable_dmic(struct snd_soc_dapm_widget *w,
+ 		if (dmic2_left_en)
+ 			snd_soc_component_update_bits(component,
+ 				dmic2_left_en, 0x80, 0x80);
+-		/* Setting DMIC clock rate to 2.4MHz */
++		/* Setting DMIC clock rate to 2.4MHz (DIV_4, 48kHz) */
+ 		snd_soc_component_update_bits(component,
+ 					      dmic_clk_reg, dmic_clk_mask,
+ 					      (0x03 << dmic_clk_shift));
+ 		snd_soc_component_update_bits(component,
+ 					      dmic_clk_en_reg, 0x08, 0x08);
+-		/* enable clock scaling */
++		/* enable clock scaling to keep DMIC at 48kHz */
+ 		snd_soc_component_update_bits(component,
+ 				WCD938X_DIGITAL_CDC_DMIC_CTL, 0x06, 0x06);
+-		wcd938x_tx_connect_port(component, DMIC0 + (w->shift), 0, true);
++		/* Force SWR TX clock to 9.6MHz (48kHz) for DMIC */
++		wcd938x_set_swr_clk_rate(component, SWR_CLK_RATE_9P6MHZ, 0);
++		wcd938x_tx_connect_port(component, DMIC0 + (w->shift),
++					SWR_CLK_RATE_9P6MHZ, true);
+ 		break;
+ 	case SND_SOC_DAPM_POST_PMD:
+ 		wcd938x_tx_connect_port(component, DMIC0 + (w->shift), 0,
+@@ -1523,7 +1548,7 @@ static int wcd938x_tx_swr_ctrl(struct snd_soc_dapm_widget *w,
+ 
+ 	switch (event) {
+ 	case SND_SOC_DAPM_PRE_PMU:
+-		if (strnstr(w->name, "ADC", sizeof("ADC"))) {
++		if ((strnstr(w->name, "ADC", sizeof("ADC")) || strnstr(w->name, "DMIC", sizeof("DMIC")))) {
+ 			if (test_bit(WCD_ADC1, &wcd938x->status_mask) ||
+ 				test_bit(WCD_ADC1_MODE, &wcd938x->status_mask))
+ 				mode |= tx_mode_bit[wcd938x->tx_mode[WCD_ADC1]];
+@@ -1551,20 +1576,20 @@ static int wcd938x_tx_swr_ctrl(struct snd_soc_dapm_widget *w,
+ 		ret = swr_slvdev_datapath_control(wcd938x->tx_swr_dev,
+ 		    wcd938x->tx_swr_dev->dev_num,
+ 		    true);
+-		if (strnstr(w->name, "ADC", sizeof("ADC"))) {
++		if ((strnstr(w->name, "ADC", sizeof("ADC")) || strnstr(w->name, "DMIC", sizeof("DMIC")))) {
+ 			/* Copy clk settings to active bank */
+ 			wcd938x_set_swr_clk_rate(component, rate, !bank);
+ 		}
+ 		break;
+ 	case SND_SOC_DAPM_POST_PMD:
+-		if (strnstr(w->name, "ADC", sizeof("ADC"))) {
++		if ((strnstr(w->name, "ADC", sizeof("ADC")) || strnstr(w->name, "DMIC", sizeof("DMIC")))) {
+ 			rate = wcd938x_get_clk_rate(ADC_MODE_INVALID);
+ 			wcd938x_set_swr_clk_rate(component, rate, !bank);
+ 		}
+ 		ret = swr_slvdev_datapath_control(wcd938x->tx_swr_dev,
+ 		    wcd938x->tx_swr_dev->dev_num,
+ 		    false);
+-		if (strnstr(w->name, "ADC", sizeof("ADC")))
++		if ((strnstr(w->name, "ADC", sizeof("ADC")) || strnstr(w->name, "DMIC", sizeof("DMIC"))))
+ 			wcd938x_set_swr_clk_rate(component, rate, bank);
+ 		if (strnstr(w->name, "ADC1", sizeof("ADC1")))
+ 			clear_bit(WCD_ADC1_MODE, &wcd938x->status_mask);
+@@ -1684,6 +1709,11 @@ static int wcd938x_codec_enable_adc(struct snd_soc_dapm_widget *w,
+ 		}
+ 		wcd938x_tx_connect_port(component, ADC1 + (w->shift), clk_rate,
+ 					true);
++		/* Force DMIC clock to DIV_4 (2.4MHz -> 48kHz) for DEC */
++		snd_soc_component_update_bits(component,
++				WCD938X_DIGITAL_CDC_DMIC_RATE_1_2, 0x0F, 0x02);
++		snd_soc_component_update_bits(component,
++				WCD938X_DIGITAL_CDC_DMIC_RATE_3_4, 0x0F, 0x02);
+ 		ret = wcd938x_tx_channel_config(component, w->shift, 1);
+ 		mode = wcd938x_get_adc_mode(wcd938x->tx_mode[w->shift]);
+ 		if (mode < 0) {
+@@ -3336,6 +3366,7 @@ static int wcd938x_soc_codec_probe(struct snd_soc_component *component)
+ 	snd_soc_dapm_ignore_suspend(dapm, "AMIC6");
+ 	snd_soc_dapm_ignore_suspend(dapm, "AMIC7");
+ 	snd_soc_dapm_ignore_suspend(dapm, "DMIC1_OUTPUT");
++	snd_soc_dapm_force_enable_pin(dapm, "DMIC1_OUTPUT");
+ 	snd_soc_dapm_ignore_suspend(dapm, "DMIC2_OUTPUT");
+ 	snd_soc_dapm_ignore_suspend(dapm, "DMIC3_OUTPUT");
+ 	snd_soc_dapm_ignore_suspend(dapm, "DMIC4_OUTPUT");
+-- 
+2.56.1
+

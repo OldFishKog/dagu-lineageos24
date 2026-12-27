@@ -1,0 +1,30 @@
+From 65ce5a47749f56d0d43718bdaec5dc2cb36467c6 Mon Sep 17 00:00:00 2001
+From: OldFish <oldfishkog@qq.com>
+Date: Sun, 27 Dec 2026 11:19:48 +0800
+Subject: [PATCH] dagu: record 48 kHz mono by default
+
+Match the mono microphone capture path used on dagu (48 kHz, 1 channel).
+
+Change-Id: Icafd7836bf45dd2079afebc23d9d2d6c433035bf
+---
+ .../org/lineageos/recorder/service/HighQualityRecorder.kt     | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/app/src/main/java/org/lineageos/recorder/service/HighQualityRecorder.kt b/app/src/main/java/org/lineageos/recorder/service/HighQualityRecorder.kt
+index 05434e2..ec183cb 100644
+--- a/app/src/main/java/org/lineageos/recorder/service/HighQualityRecorder.kt
++++ b/app/src/main/java/org/lineageos/recorder/service/HighQualityRecorder.kt
+@@ -119,8 +119,8 @@ class HighQualityRecorder : SoundRecording {
+     companion object {
+         private const val TAG = "HighQualityRecorder"
+ 
+-        private const val SAMPLING_RATE = 44100
+-        private const val CHANNEL_IN = AudioFormat.CHANNEL_IN_STEREO
++        private const val SAMPLING_RATE = 48000
++        private const val CHANNEL_IN = AudioFormat.CHANNEL_IN_MONO
+         private const val FORMAT = AudioFormat.ENCODING_PCM_16BIT
+         private val BUFFER_SIZE = AudioRecord.getMinBufferSize(
+             SAMPLING_RATE,
+-- 
+2.56.1
+

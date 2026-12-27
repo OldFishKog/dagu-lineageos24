@@ -1,0 +1,133 @@
+From a2eb8173bfeca41cc4d337e8ad648a57c7ffa256 Mon Sep 17 00:00:00 2001
+From: OldFish <oldfishkog@qq.com>
+Date: Sun, 27 Dec 2026 11:19:41 +0800
+Subject: [PATCH 1/4] dagu: fix power and haptic drivers, enable debugfs
+
+smb5-lib-dagu: fix misplaced return and typec recheck brace; bq2597x: use integer math instead of NEON/FP for VBAT calibration; aw8697: fix printk format; enable DEBUG_FS/DYNAMIC_DEBUG/SND_DEBUG for the dagu port.
+---
+ arch/arm64/configs/vendor/debugfs.config      |  5 ++-
+ .../vendor/xiaomi/sm8250-common.config        |  2 +-
+ .../input/misc/aw8697_haptic/aw8697_dagu.c    |  4 +-
+ drivers/power/supply/qcom/smb5-lib-dagu.c     | 38 +++++++++----------
+ .../power/supply/ti/bq2597x_charger_dagu.c    |  5 +--
+ 5 files changed, 28 insertions(+), 26 deletions(-)
+
+diff --git a/arch/arm64/configs/vendor/debugfs.config b/arch/arm64/configs/vendor/debugfs.config
+index 9841b7c9a..13d43b85e 100644
+--- a/arch/arm64/configs/vendor/debugfs.config
++++ b/arch/arm64/configs/vendor/debugfs.config
+@@ -1,4 +1,7 @@
+ CONFIG_MSM_IDLE_STATS=n
+ CONFIG_PAGE_EXTENSION=n
+ CONFIG_PAGE_OWNER=n
+-CONFIG_DEBUG_FS=n
++CONFIG_DEBUG_FS=y
++CONFIG_DYNAMIC_DEBUG=y
++CONFIG_SND_SOC_DEBUG=y
++CONFIG_SND_DEBUG=y
+diff --git a/arch/arm64/configs/vendor/xiaomi/sm8250-common.config b/arch/arm64/configs/vendor/xiaomi/sm8250-common.config
+index c6e77fe29..35e10f4c8 100644
+--- a/arch/arm64/configs/vendor/xiaomi/sm8250-common.config
++++ b/arch/arm64/configs/vendor/xiaomi/sm8250-common.config
+@@ -6,7 +6,7 @@ CONFIG_QCA_CLD_WLAN=y
+ CONFIG_QCA_CLD_WLAN_PROFILE="qca6390"
+ 
+ # DebugFS
+-CONFIG_DEBUG_FS=n
++CONFIG_DEBUG_FS=y
+ CONFIG_MSM_TZ_LOG=n
+ CONFIG_CMA_DEBUGFS=n
+ CONFIG_REGMAP_ALLOW_WRITE_DEBUGFS=n
+diff --git a/drivers/input/misc/aw8697_haptic/aw8697_dagu.c b/drivers/input/misc/aw8697_haptic/aw8697_dagu.c
+index b7c004361..21b669bcb 100644
+--- a/drivers/input/misc/aw8697_haptic/aw8697_dagu.c
++++ b/drivers/input/misc/aw8697_haptic/aw8697_dagu.c
+@@ -4404,9 +4404,9 @@ static int aw8697_parse_dt_common(struct device *dev, struct aw8697 *aw8697,
+ 			printk("%s Read qcom,wf-pattern property failed !\n",
+ 			       __func__);
+ 		}
+-		printk("%s %d  effect->pattern_length=%d  effect->pattern=%d \n",
++		printk("%s %d  effect->pattern_length=%d  effect->pattern=%p \n",
+ 		       __func__, __LINE__, effect->pattern_length,
+-		       (int)effect->pattern);
++		       effect->pattern);
+ 
+ 		effect->play_rate_us = config->play_rate_us;
+ 		rc = of_property_read_u32(child_node, "qcom,wf-play-rate-us",
+diff --git a/drivers/power/supply/qcom/smb5-lib-dagu.c b/drivers/power/supply/qcom/smb5-lib-dagu.c
+index 188f6754c..66a29f2a5 100644
+--- a/drivers/power/supply/qcom/smb5-lib-dagu.c
++++ b/drivers/power/supply/qcom/smb5-lib-dagu.c
+@@ -3141,7 +3141,7 @@ int smblib_get_prop_batt_charge_done(struct smb_charger *chg,
+ 			if ((smblib_get_fastcharge_mode(chg) == true)
+ 				&& (pval.intval >= 98))
+ 				smblib_set_fastcharge_mode(chg, false);
+-				return 0;
++			return 0;
+ 		}
+ 
+ 		if (smblib_get_fastcharge_mode(chg) == true)
+@@ -10395,25 +10395,25 @@ static void smblib_charger_type_recheck(struct work_struct *work)
+ 	if (smblib_get_prop_dfp_mode(chg) != POWER_SUPPLY_TYPEC_NONE)
+ 		goto check_next;
+ 
+-		if (chg->typec_port && !chg->pr_swap_in_progress) {
++	if (chg->typec_port && !chg->pr_swap_in_progress) {
+ 
+-			/*
+-			 * Schedule the work to differentiate actual removal
+-			 * of cable and detach interrupt during role swap,
+-			 * unregister the partner only during actual cable
+-			 * removal.
+-			 */
+-			cancel_delayed_work(&chg->pr_swap_detach_work);
+-			vote(chg->awake_votable, DETACH_DETECT_VOTER, true, 0);
+-			schedule_delayed_work(&chg->pr_swap_detach_work,
+-				msecs_to_jiffies(TYPEC_DETACH_DETECT_DELAY_MS));
+-			smblib_force_dr_mode(chg, TYPEC_PORT_DRP);
+-			/*
+-			 * To handle cable removal during role
+-			 * swap failure.
+-			 */
+-			chg->typec_role_swap_failed = false;
+-		}
++		/*
++		 * Schedule the work to differentiate actual removal
++		 * of cable and detach interrupt during role swap,
++		 * unregister the partner only during actual cable
++		 * removal.
++		 */
++		cancel_delayed_work(&chg->pr_swap_detach_work);
++		vote(chg->awake_votable, DETACH_DETECT_VOTER, true, 0);
++		schedule_delayed_work(&chg->pr_swap_detach_work,
++			msecs_to_jiffies(TYPEC_DETACH_DETECT_DELAY_MS));
++		smblib_force_dr_mode(chg, TYPEC_PORT_DRP);
++		/*
++		 * To handle cable removal during role
++		 * swap failure.
++		 */
++		chg->typec_role_swap_failed = false;
++	}
+ 
+ 	if (!chg->recheck_charger)
+ 		chg->precheck_charger_type = chg->real_charger_type;
+diff --git a/drivers/power/supply/ti/bq2597x_charger_dagu.c b/drivers/power/supply/ti/bq2597x_charger_dagu.c
+index 3b3b2baa6..9820b3937 100644
+--- a/drivers/power/supply/ti/bq2597x_charger_dagu.c
++++ b/drivers/power/supply/ti/bq2597x_charger_dagu.c
+@@ -1103,10 +1103,9 @@ static int bq2597x_get_adc_data(struct bq2597x *bq, int channel, int *result)
+ 		*result = t;
+ 		/* vbat need calibration read by NU2105 */
+ 		if (channel == ADC_VBAT) {
+-			kernel_neon_begin();
+-			t = t * (1 + 1.803 * 0.001);
++			/* 1.803 per-mille calibration, integer math (no FP/NEON in kernel) */
++			t = t + t * 1803 / 1000000;
+ 			*result = t;
+-			kernel_neon_end();
+ 		}
+ 	} else {
+ 		ret = bq2597x_read_word(bq, ADC_REG_BASE + (channel << 1),
+-- 
+2.56.1
+

@@ -1,0 +1,74 @@
+From ac6dbeeec70a4050ec02cc0dde732a2efb64acc4 Mon Sep 17 00:00:00 2001
+From: OldFish <oldfishkog@qq.com>
+Date: Sun, 27 Dec 2026 11:19:48 +0800
+Subject: [PATCH] input: stop keyboard cover input when flipped to the back
+ (tablet mode)
+
+dagu reports keyboard cover fold state via the SW_TABLET_MODE hall switch. When SW_TABLET_MODE is set, disable the cover's virtual input devices (Xiaomi Keyboard/Consumer/Mouse/Touch) through InputManagerService.disableInputDevice(); re-enable them when the cover is flipped back. Apply the initial switch state in systemRunning() because SwitchInputMapper only reports changes.
+
+Change-Id: Ibc94c550a1bf3f44e99823fd2e6622c8c87d55fa
+---
+ .../server/input/InputManagerService.java     | 40 +++++++++++++++++++
+ 1 file changed, 40 insertions(+)
+
+diff --git a/services/core/java/com/android/server/input/InputManagerService.java b/services/core/java/com/android/server/input/InputManagerService.java
+index fae546b85..cdaf0cee2 100644
+--- a/services/core/java/com/android/server/input/InputManagerService.java
++++ b/services/core/java/com/android/server/input/InputManagerService.java
+@@ -681,6 +681,11 @@ public class InputManagerService extends IInputManager.Stub
+             }
+         }
+ 
++        // Apply the initial tablet mode state to the keyboard cover input devices.
++        final int tabletModeState = getSwitchState(-1 /* deviceId */, InputDevice.SOURCE_ANY,
++                SW_TABLET_MODE);
++        updateKeyboardCoverInputDevices(tabletModeState == InputManager.SWITCH_STATE_ON);
++
+         // Set the HW mic toggle switch state
+         final int micMuteState = getSwitchState(-1 /* deviceId */, InputDevice.SOURCE_ANY,
+                 SW_MUTE_DEVICE);
+@@ -1363,6 +1368,41 @@ public class InputManagerService extends IInputManager.Stub
+             mTempTabletModeChangedListenersToNotify.get(i).notifyTabletModeChanged(
+                     whenNanos, inTabletMode);
+         }
++        // When the keyboard cover is folded behind the tablet (tablet mode),
++        // suppress input from the cover's own virtual input devices so that
++        // accidental key/touchpad presses do not reach applications.
++        updateKeyboardCoverInputDevices(inTabletMode);
++    }
++
++    private boolean isKeyboardCoverInputDevice(InputDevice device) {
++        if (device == null) {
++            return false;
++        }
++        final String name = device.getName();
++        return "Xiaomi Keyboard".equals(name)
++                || "Xiaomi Consumer".equals(name)
++                || "Xiaomi Mouse".equals(name)
++                || "Xiaomi Touch".equals(name);
++    }
++
++    private void updateKeyboardCoverInputDevices(boolean inTabletMode) {
++        synchronized (mInputDevicesLock) {
++            for (int i = 0; i < mInputDevices.length; i++) {
++                final InputDevice device = mInputDevices[i];
++                if (!isKeyboardCoverInputDevice(device)) {
++                    continue;
++                }
++                if (inTabletMode) {
++                    Slog.i(TAG, "Tablet mode: disabling keyboard cover device "
++                            + device.getName() + " (id=" + device.getId() + ")");
++                    mNative.disableInputDevice(device.getId());
++                } else {
++                    Slog.i(TAG, "Tablet mode: enabling keyboard cover device "
++                            + device.getName() + " (id=" + device.getId() + ")");
++                    mNative.enableInputDevice(device.getId());
++                }
++            }
++        }
+     }
+ 
+     @Override // Binder call
+-- 
+2.56.1
+

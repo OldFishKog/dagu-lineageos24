@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  LineageOS 24.0 local manifest for Xiaomi Pad 5 Pro 12.4 (dagu)
+
+  Usage:
+    1. repo init -u https://github.com/LineageOS/android.git -b lineage-24.0
+    2. mkdir -p .repo/local_manifests
+    3. cp local_manifests/dagu.xml .repo/local_manifests/
+    4. repo sync -c -j8
+
+  Notes:
+    - The LineageOS manifest already defines a "github" remote
+      (fetch="https://github.com/"), so remote="github" works out of the box.
+    - device/xiaomi/dagu, device/xiaomi/sm8250-common and kernel/xiaomi/sm8250
+      are not part of the official LineageOS manifest -> added here.
+    - frameworks/base and packages/apps/Recorder are official projects -> we
+      remove the upstream one first and point at our fork (branch dagu-24.0).
+-->
+<manifest>
+  <!-- ===== dagu device tree (new) ===== -->
+  <project path="device/xiaomi/dagu"
+           name="OldFishKog/android_device_xiaomi_dagu"
+           remote="github"
+           revision="lineage-24.0" />
+
+  <!-- ===== sm8250-common device tree (fork) ===== -->
+  <project path="device/xiaomi/sm8250-common"
+           name="OldFishKog/android_device_xiaomi_sm8250-common"
+           remote="github"
+           revision="dagu-24.0" />
+
+  <!-- ===== kernel (fork) ===== -->
+  <project path="kernel/xiaomi/sm8250"
+           name="OldFishKog/android_kernel_xiaomi_sm8250"
+           remote="github"
+           revision="dagu-24.0" />
+
+  <!-- ===== frameworks/base (fork, tablet-mode keyboard cover patch) ===== -->
+  <remove-project name="LineageOS/android_frameworks_base" />
+  <project path="frameworks/base"
+           name="OldFishKog/android_frameworks_base"
+           remote="github"
+           revision="dagu-24.0" />
+
+  <!-- ===== packages/apps/Recorder (fork, 48 kHz mono default) ===== -->
+  <remove-project name="LineageOS/android_packages_apps_Recorder" />
+  <project path="packages/apps/Recorder"
+           name="OldFishKog/android_packages_apps_Recorder"
+           remote="github"
+           revision="dagu-24.0" />
+</manifest>

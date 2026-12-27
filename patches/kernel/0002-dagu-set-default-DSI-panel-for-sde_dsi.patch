@@ -1,0 +1,26 @@
+From ff3a594f15b97a5fe4b3cda367f57d29d10391f3 Mon Sep 17 00:00:00 2001
+From: OldFish <oldfishkog@qq.com>
+Date: Sun, 27 Dec 2026 11:19:41 +0800
+Subject: [PATCH 2/4] dagu: set default DSI panel for sde_dsi
+
+Point sde_dsi at the dagu panel (dsi_k81_42_02_0a_dual_cphy_video) and drop the inherited supplies.
+---
+ arch/arm64/boot/dts/vendor/qcom/dagu-sm8250.dtsi | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/vendor/qcom/dagu-sm8250.dtsi b/arch/arm64/boot/dts/vendor/qcom/dagu-sm8250.dtsi
+index f088b8ba2..0eb2e8464 100644
+--- a/arch/arm64/boot/dts/vendor/qcom/dagu-sm8250.dtsi
++++ b/arch/arm64/boot/dts/vendor/qcom/dagu-sm8250.dtsi
+@@ -1233,3 +1233,8 @@ And public attribution of xiaomi platforms(like dagu and so and)
+         qca,bt-vdd-rfa1-voltage-level = <2000000 2000000>;
+ };
+ 
++&sde_dsi {
++	/delete-property/ vdd-supply;
++	/delete-property/ avdd-supply;
++	qcom,dsi-default-panel = <&dsi_k81_42_02_0a_dual_cphy_video>;
++};
+-- 
+2.56.1
+
