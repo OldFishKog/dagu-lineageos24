@@ -267,6 +267,32 @@ adb shell logcat -d -s InputManager | grep 'Tablet mode'
 - 将这些目录 `git rm --cached` 并加入 `.gitignore`，改用提取脚本从用户自己的 MIUI 包中获取；或
 - 保留但由你自行评估合规性（不要分发 MIUI 系统镜像本身）。
 
+## 11. Recovery 白屏修复（QTI DRM 后端）
+
+**现象**：进入 LineageOS recovery 后屏幕白屏。
+
+**定位**：
+- recovery 本身运行正常（adbd、`Starting recovery`、minui 日志都在）；
+- 日志显示 recovery 用的是通用 DRM 后端 `MinuiBackendDrm`：`Display Mode 0` → `Choosing display mode #0` → 分配 framebuffer → 单一整宽 plane 提交；
+- DRM 状态确认管线已 active（DSI-1 ↔ crtc-0），但对 **双 DSI / 2 个 LM** 的面板（`1600x2560@120`，topology `lm:2 comp_enc:2 intf:2`）通用后端只提交了一个 1600 宽 plane，没有按 2 个 LM 左右分割 → 白屏；
+- 树里已有 QTI 专用后端 `MinuiBackendDrmQti`（`bootable/recovery/minui/graphics_drm_qti.cpp`，atomic commit + 按 LM 拆分 plane + SPR 初始化），但 soong 配置 `recovery.target_recovery_uses_qti_drm` 在本树中从未被设置（`build/make/core/android_soong_config_vars.mk` 未接线）。
+
+**修复**（`android_device_xiaomi_sm8250-common` 提交 `1a221c3`）：
+
+```makefile
+# device/xiaomi/sm8250-common/BoardConfigCommon.mk
+TARGET_RECOVERY_USES_QTI_DRM := true
+$(call soong_config_set_bool, recovery, target_recovery_uses_qti_drm, true)
+```
+
+**验证**：
+- `librecovery_ui.so` 含 `MinuiBackendDrmQti` 符号；
+- recovery 日志：`number of lms in topology 2`；
+- DRM 状态：`plane-0: 800x2560+0+0`、`plane-1: 800x2560+800+0`、`crtc-0 active=1`、`plane_mask=3` —— 前后半屏分别由 2 个 plane 驱动；
+- 注意 `graphics_drm_qti.cpp` 里的 `Atomic Commit failed ...` 提示判断写反了（`drmModeAtomicCommit` 返回 0 才成功），实际提交是成功的。
+
+**线刷包**：`vendor_boot.img` 更新为启用 QTI 后端的版本（sha256 `c339d3e3…`）。
+
 ---
 
 *文档生成：2026-12-27；源码树提交于 `lineage-24.0` + `dagu-24.0` 分支。*

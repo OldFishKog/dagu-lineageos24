@@ -33,10 +33,13 @@
 | 相机视频录制（音频） | ✅ | 立体声采集路径修复（模拟麦、通道数正确） |
 | 手写笔 | ✅ | `himax-stylus` |
 | 键盘翻到背面停止输入 | ✅ | Hall 开关 `SW_TABLET_MODE` → 框架层禁用键盘盖虚拟设备 |
+| Recovery（LineageOS recovery） | ✅ | 修复白屏：启用 QTI DRM 后端（`MinuiBackendDrmQti`），双 DSI 2-LM 面板正常显示 |
 | citsensorservice SSC 通信 | ⚠️ 未解决（非阻塞） | 传感器功能本身正常 |
 | DMIC 采集 | ⚠️ 已知问题 | 当前所有采集均走模拟麦，不受影响 |
 
 详细技术说明、根因分析与验证数据见 [SUMMARY.md](SUMMARY.md)。
+
+fastboot 线刷包与教程见 [FLASH.md](FLASH.md)（包内 `vendor_boot.img` 已含 recovery 修复）。
 
 ---
 
